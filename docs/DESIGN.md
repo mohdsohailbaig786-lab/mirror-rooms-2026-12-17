@@ -48,19 +48,41 @@ Stepping on a portal end sends you to the other end. You arrive with the latch o
 
 ## Worlds (four chapters)
 
-Chapter names follow the intro curve: teach, apply, twist, combine and finale.
+Chapter names follow the intro curve: teach, apply, twist and combine. Each world has an intro room, development rooms, a twist and a finale. There are 22 rooms: 6 in Teach, 6 in Apply, 6 in Twist and 4 in Combine. The target of 6 in every world (24) is not met. Each room is one idea or one clear combination. Rooms have a short title. Hard-to-read rooms have a one-line hint.
 
-1. **Teach** (6 levels): walk, jump, spikes, one-way floors, shards, the portal pair. No text on screen.
-2. **Apply** (6 levels): pressure plates and doors. The echo appears here and presses a plate on the far side.
-3. **Twist** (6 levels): gravity zone, moving platform, the echo covers spikes, the echo holds a door.
-4. **Combine** (6 levels): every mechanic in one room, and a finale room.
-
-Each level: at least 6 levels per world, 24 in total. Each level has up to three stars:
+Each level has up to three stars:
 - star 1: reach the exit
-- star 2: reach the exit with all shards collected
+- star 2: reach the exit with all shards collected (a room with no shards gives star 2 on any win)
 - star 3: the same, in at most the reference route length plus 8 ticks
 
-Par time (the reference route length in ticks, times 0.1 s) is stored per level. The 20 to 90 second play time target is an estimate, not a measured number. Par times are shown in the README.
+Reference route = the shortest winning route with every shard, found by `tools/solve-levels.js` (1 tick = 0.1 s). The intended solution length is that route. Real play is longer. The 20 to 90 s play-time target is not measured.
+
+### Level table (generated from js/levels.js)
+
+| Room | Title | Idea it teaches or tests | Route (ticks) | Shards | Hint |
+|---|---|---|---|---|---|
+| w1-1 | Pehla kadam | Walk to the exit, nothing else | 15 | 0 | - |
+| w1-2 | Upar chadho | Jump over a two-tile wall | 15 | 0 | - |
+| w1-3 | Kaanton | Jump over spikes | 16 | 0 | - |
+| w1-4 | Neeche se upar | Jump up through a one-way floor from below | 15 | 0 | - |
+| w1-5 | Tukde | Shards are optional; pick up the ones on the way | 13 | 3 | - |
+| w1-6 | Portal ka raasta | Portal pair gets you past a wall | 11 | 0 | - |
+| w2-1 | Dusra haath | The copy presses a plate on the far side | 15 | 0 | yes |
+| w2-2 | Chhota shard | The copy holds a door; a shard sits off the path | 16 | 1 | yes |
+| w2-3 | Ulta darwaza | A door stays open while the copy stands in it | 15 | 0 | yes |
+| w2-4 | Ek plate, do darwaze | One plate opens two doors (copy and you) | 22 | 1 | yes |
+| w2-5 | Lamba raasta | Long route: plate and door, with a shard above | 18 | 1 | - |
+| w2-6 | Akhri kamra | Last apply room: far plate, door, shard | 22 | 1 | - |
+| w3-1 | Ulta zameen | Gravity zone flips you upward; shard at the top | 16 | 1 | - |
+| w3-2 | Chalta takhta | Ride a moving platform; time the jump | 17 | 0 | - |
+| w3-3 | Kaanton par saya | The copy covers a spike so you can walk over it | 14 | 0 | yes |
+| w3-4 | Darwaza thaam | The copy holds a door; a shard sits above | 17 | 1 | - |
+| w3-5 | Upar chadh ke | Gravity zone again, with a shard on the high side | 12 | 1 | - |
+| w3-6 | Dur ki plate | Far plate, spikes and a door, with a shard | 17 | 1 | yes |
+| w4-1 | Teen cheez | The copy covers a spike on the way to a plate | 17 | 0 | yes |
+| w4-2 | Ulta lift | Moving platform inside a gravity lift | 15 | 0 | - |
+| w4-3 | Do kadam, ek plate | Hold a plate with the copy long enough for the door | 16 | 1 | yes |
+| w4-4 | Finale: sab ek saath | Finale: plates, doors, spikes, copy and gravity together | 31 | 1 | yes |
 
 ## Level data
 

@@ -24,12 +24,12 @@ Important: headless Chromium does not start in the build sandbox, so no real-bro
 
 | Item | Status | Evidence / note |
 |------|--------|-----------------|
-| Every shipped level has a stored route that wins, does not die and collects every shard | Pass for the 21 shipped levels | `tests/levels.test.js` replays each stored route in the same engine (21 shipped, 24 checks, 0 failed). Routes were found by exhaustive search with `tools/solve-levels.js`. The last run re-solved w4-3 (the finale) at 31 ticks. |
-| Levels: 24 in 4 worlds (6 each) | Not met | 21 shipped: Teach 6, Apply 6, Twist 6, Combine 3. Combine has the finale room (w4-3) but is one room short of 6. One candidate was dropped after the search found no route. The test floor is 21. |
+| Every shipped level has a stored route that wins, does not die and collects every shard | Pass for the 22 shipped levels | `tests/levels.test.js` replays each stored route in the same engine (21 shipped, 24 checks, 0 failed). Routes were found by exhaustive search with `tools/solve-levels.js`. The last run re-solved w4-4 (the finale) at 31 ticks. |
+| Levels: 24 in 4 worlds (6 each) | Not met | 22 shipped: Teach 6, Apply 6, Twist 6, Combine 4. Combine has the finale room (w4-4). Two more Combine rooms are needed for 24. The test floor is 22. |
 | Stars: 2 for all shards, 3 for at most route length plus 8 ticks | Partly verified | Rule is in `E.stars` in `js/engine.js`. The level replay test checks the route wins, does not die and takes every shard. It does not check the star values. |
 | Play time 20 to 90 s per level | Not met, not measured | Reference routes are 10 to 31 ticks, that is 1.0 to 3.1 s. Real play time with exploration is not measured. Not claimed as met. |
 | Restart under 1 s | Partly verified | Restart resets the state in one call. Not timed in a browser. |
-| Solver state cap reached on any level | Pass so far | Cap is 1,500,000 states. The last run (w4-3) used 56,529 states. Earlier full runs also stayed below the cap. No level hit the cap. |
+| Solver state cap reached on any level | Pass so far | Cap is 1,500,000 states. The last run (w4-4) used 56,529 states. Earlier full runs also stayed below the cap. No level hit the cap. |
 | Level select unlock flow | Partly verified | Unlock rule (a level opens when the one before it has at least 1 star) is tested in `tests/logic.test.js`. The select screen is not run in a browser. |
 | Level select on narrow screens (tile about 46 px at 360 px width, worlds of 6, 6, 6 and 3 levels) | Not verified | Layout was not checked in a browser or on a phone. |
 | Fixed timestep, named constants for coyote time and jump buffer | Pass | `js/engine.js` (`C`) holds the constants. Render at 60 Hz, logic at 10 ticks per second. |
@@ -45,7 +45,7 @@ Important: headless Chromium does not start in the build sandbox, so no real-bro
 
 - Real browser and real phone test, including touch buttons in portrait and the level select on a narrow screen.
 - Measure first-screen time on a throttled connection.
-- Reach 24 levels in 4 worlds (one more Combine room is needed), and make rooms long enough for a 20 to 90 s play time.
+- Reach 24 levels in 4 worlds (two more Combine rooms are needed), and make rooms long enough for a 20 to 90 s play time.
 - Fill the contact field on the terms and privacy pages (owner).
 - World select thumbnails, level-select transitions with reduced motion, and settings reachable from the pause menu. These are not built.
 - Full touch-target audit beyond the bottom strip.

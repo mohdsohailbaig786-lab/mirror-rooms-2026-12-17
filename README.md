@@ -4,8 +4,8 @@ Ek chota puzzle-platformer, browser mein chalta hai. Aap rooms mein chalte, kood
 
 ## Status (sach)
 
-- Levels: 21 shipped, 4 worlds mein: Teach 6, Apply 6, Twist 6, Combine 3 (finale room bhi isi mein hai).
-- Target tha 24 levels, 4 worlds mein 6-6-6-6. Ye poora nahi hua. Combine world mein abhi 3 levels hain. Ek level solver ko solvable nahi mila, is liye hata diya gaya. Jo level verify nahi hua, woh ship nahi hua.
+- Levels: 22 shipped, 4 worlds mein: Teach 6, Apply 6, Twist 6, Combine 4 (finale room bhi isi mein hai).
+- Target tha 24 levels, 4 worlds mein 6-6-6-6. Ye poora nahi hua. Combine world mein abhi 4 levels hain. Ek level solver ko solvable nahi mila, is liye hata diya gaya. Jo level verify nahi hua, woh ship nahi hua.
 - Is round mein add hua: sound (code se bana, WebAudio), ambient music loop, volume, room ka best time aur deaths ka count, echo wale pehle 3 rooms mein ek line ka hint, Controls and credits screen, finale room, aur terms aur privacy mein owner ke liye contact field.
 - Real browser aur real phone par test NAHI hua. Headless Chromium is sandbox mein start nahi hota. Sirf fake page par smoke test, logic tests aur solver hue hain.
 - Abhi nahi bana: world select par level thumbnails, screen transitions ke fade, pause menu se settings, aur reduced-motion ke liye alag transitions.
@@ -42,46 +42,32 @@ Ek chota puzzle-platformer, browser mein chalta hai. Aap rooms mein chalte, kood
 
 Reference route ticks mein hai (1 tick = 0.1 s). Ye solver ka sabse chhota route hai, asli khelne ka time isse lamba hoga. Asli play time measure nahi hua. Room ke end par jo "Time" dikhta hai, woh asli khelne ka time hai, reference nahi.
 
-Teach (duniya 1), 6 levels:
+Teach (duniya 1), 6 levels. Apply (duniya 2), 6 levels. Twist (duniya 3), 6 levels. Combine (duniya 4), 4 levels. Table ka data `js/levels.js` se bana hai, aur har route `tools/solve-levels.js` se mila hai.
 
-| # | Naam | Route (ticks) | Shards |
-|---|------|---------------|--------|
-| 1 | Pehla kadam | 15 | 0 |
-| 2 | Upar chadho | 15 | 0 |
-| 3 | Kaanton | 16 | 0 |
-| 4 | Neeche se upar | 15 | 0 |
-| 5 | Tukde | 13 | 3 |
-| 6 | Darwaza (portal) | 11 | 0 |
-
-Apply (duniya 2), 6 levels, echo ke saath. Pehle teen rooms mein hint hai:
-
-| # | Naam | Route | Shards |
-|---|------|-------|--------|
-| 1 | Dusra haath (hint) | 15 | 0 |
-| 2 | Chhota shard (hint) | 16 | 1 |
-| 3 | Ulta darwaza (hint) | 15 | 0 |
-| 4 | Ek plate, do darwaze | 22 | 0 |
-| 5 | Lamba raasta | 18 | 0 |
-| 6 | Akhri kamra | 22 | 0 |
-
-Twist (duniya 3), 6 levels:
-
-| # | Naam | Route | Shards |
-|---|------|-------|--------|
-| 1 | Ulta zameen (gravity) | 16 | 1 |
-| 2 | Chalta takhta (moving platform) | 17 | 0 |
-| 3 | Kaanton par saya (echo, spikes) | 14 | 0 |
-| 4 | Darwaza thaam (echo, doors) | 16 | 0 |
-| 5 | Upar chadh ke (gravity) | 10 | 0 |
-| 6 | Dur ki plate (echo, plates, doors, spikes) | 17 | 1 |
-
-Combine (duniya 4), 3 levels:
-
-| # | Naam | Route | Shards |
-|---|------|-------|--------|
-| 1 | Teen cheez (echo, plates, doors, spikes) | 17 | 0 |
-| 2 | Ulta lift (moving platform, gravity) | 15 | 0 |
-| 3 | Finale: sab ek saath (plates, doors, spikes, echo) | 31 | 1 |
+| Room | Title | Idea it teaches or tests | Route (ticks) | Shards | Hint |
+|---|---|---|---|---|---|
+| w1-1 | Pehla kadam | Walk to the exit, nothing else | 15 | 0 | - |
+| w1-2 | Upar chadho | Jump over a two-tile wall | 15 | 0 | - |
+| w1-3 | Kaanton | Jump over spikes | 16 | 0 | - |
+| w1-4 | Neeche se upar | Jump up through a one-way floor from below | 15 | 0 | - |
+| w1-5 | Tukde | Shards are optional; pick up the ones on the way | 13 | 3 | - |
+| w1-6 | Portal ka raasta | Portal pair gets you past a wall | 11 | 0 | - |
+| w2-1 | Dusra haath | The copy presses a plate on the far side | 15 | 0 | yes |
+| w2-2 | Chhota shard | The copy holds a door; a shard sits off the path | 16 | 1 | yes |
+| w2-3 | Ulta darwaza | A door stays open while the copy stands in it | 15 | 0 | yes |
+| w2-4 | Ek plate, do darwaze | One plate opens two doors (copy and you) | 22 | 1 | yes |
+| w2-5 | Lamba raasta | Long route: plate and door, with a shard above | 18 | 1 | - |
+| w2-6 | Akhri kamra | Last apply room: far plate, door, shard | 22 | 1 | - |
+| w3-1 | Ulta zameen | Gravity zone flips you upward; shard at the top | 16 | 1 | - |
+| w3-2 | Chalta takhta | Ride a moving platform; time the jump | 17 | 0 | - |
+| w3-3 | Kaanton par saya | The copy covers a spike so you can walk over it | 14 | 0 | yes |
+| w3-4 | Darwaza thaam | The copy holds a door; a shard sits above | 17 | 1 | - |
+| w3-5 | Upar chadh ke | Gravity zone again, with a shard on the high side | 12 | 1 | - |
+| w3-6 | Dur ki plate | Far plate, spikes and a door, with a shard | 17 | 1 | yes |
+| w4-1 | Teen cheez | The copy covers a spike on the way to a plate | 17 | 0 | yes |
+| w4-2 | Ulta lift | Moving platform inside a gravity lift | 15 | 0 | - |
+| w4-3 | Do kadam, ek plate | Hold a plate with the copy long enough for the door | 16 | 1 | yes |
+| w4-4 | Finale: sab ek saath | Finale: plates, doors, spikes, copy and gravity together | 31 | 1 | yes |
 
 ## Naya level kaise add karein
 

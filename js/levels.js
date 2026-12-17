@@ -56,7 +56,7 @@ var MRLEVELS = [
     ]
   },
   {
-    id: "w1-6", w: 1, n: "Darwaza", d: 0, m: null,
+    id: "w1-6", w: 1, n: "Portal ka raasta", d: 0, m: null,
     mp: null, s: "22222222222",
     rows: [
       "......#.........",
@@ -104,9 +104,10 @@ var MRLEVELS = [
   },
   {
     id: "w2-4", w: 2, n: "Ek plate, do darwaze", d: 5, m: 17,
-    mp: null, s: "2222000002222022222222",
+    mp: null, s: "2222000002222322222222",
+    h: "A door opens while anyone stands in it. A plate stays down while the copy stands on it.",
     rows: [
-      ".....#.......#....",
+      ".....#....o..#....",
       ".....#.......#....",
       ".....#.......#....",
       "S....A...a...A..E.",
@@ -115,9 +116,9 @@ var MRLEVELS = [
   },
   {
     id: "w2-5", w: 2, n: "Lamba raasta", d: 6, m: null,
-    mp: null, s: "222022222222222222",
+    mp: null, s: "222322222222222222",
     rows: [
-      ".........#........",
+      "....o....#........",
       ".........#........",
       ".........#........",
       "S........A....a..E",
@@ -126,9 +127,9 @@ var MRLEVELS = [
   },
   {
     id: "w2-6", w: 2, n: "Akhri kamra", d: 7, m: null,
-    mp: null, s: "2200022222222222222222",
+    mp: null, s: "2203022222222222222222",
     rows: [
-      ".......#............",
+      "..o....#............",
       ".......#............",
       ".......#............",
       "S......A.........a.E",
@@ -160,6 +161,7 @@ var MRLEVELS = [
   {
     id: "w3-3", w: 3, n: "Kaanton par saya", d: 4, m: null,
     mp: null, s: "22222000222222",
+    h: "The copy standing on a spike makes it safe for you. Watch where it is.",
     rows: [
       "....#####...",
       "....#####...",
@@ -170,10 +172,10 @@ var MRLEVELS = [
   },
   {
     id: "w3-4", w: 3, n: "Darwaza thaam", d: 5, m: null,
-    mp: null, s: "2222200000222222",
+    mp: null, s: "25022200000222222",
     rows: [
       "......#.....",
-      "......#.....",
+      "..o...#.....",
       "......#.....",
       "S.....A....E",
       "############",
@@ -181,10 +183,10 @@ var MRLEVELS = [
   },
   {
     id: "w3-5", w: 3, n: "Upar chadh ke", d: 0, m: null,
-    mp: null, s: "2252222222",
+    mp: null, s: "522200222222",
     rows: [
       "....g.......",
-      "....g#......",
+      ".o..g#......",
       "....g#......",
       "S...g#....E.",
       "############",
@@ -193,6 +195,7 @@ var MRLEVELS = [
   {
     id: "w3-6", w: 3, n: "Dur ki plate", d: 5, m: null,
     mp: null, s: "22032202222522222",
+    h: "A door stays open while the copy stands on its plate. Let the copy get there first.",
     rows: [
       ".....#.........",
       ".....#.........",
@@ -204,6 +207,7 @@ var MRLEVELS = [
   {
     id: "w4-1", w: 4, n: "Teen cheez", d: 7, m: null,
     mp: null, s: "22002222222222222",
+    h: "The copy can cover a spike for you. Use it to pass the spikes on the way to the plate.",
     rows: [
       "........#.......",
       "........#.......",
@@ -224,8 +228,21 @@ var MRLEVELS = [
     ]
   },
   {
-    id: "w4-3", w: 4, n: "Finale: sab ek saath", d: 6, m: null,
+    id: "w4-3", w: 4, n: "Do kadam, ek plate", d: 4, m: null,
+    mp: null, s: "3222252220522222",
+    h: "Your copy repeats your path four ticks later, mirrored. Hold it on the plate long enough to open the door.",
+    rows: [
+      ".................",
+      ".......#....o....",
+      ".......#.........",
+      "S..X...B....b.E..",
+      "#################",
+    ]
+  },
+  {
+    id: "w4-4", w: 4, n: "Finale: sab ek saath", d: 6, m: null,
     mp: null, s: "2522000000022000000225222232222",
+    h: "Go one piece at a time. A copy on a spike keeps it safe, and a plate stays down while something stands on it.",
     rows: [
       ".....#.#..........",
       ".....#.#..........",
