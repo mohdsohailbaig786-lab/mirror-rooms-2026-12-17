@@ -5,7 +5,7 @@ var fs = require('fs');
 var path = require('path');
 var childProcess = require('child_process');
 var root = path.join(__dirname, '..');
-var TARGET = 150 * 1024;   // first-load target
+var TARGET = 100 * 1024;   // first-load target
 var HARD = 250 * 1024;     // hard limit
 var failures = 0, passed = 0;
 
@@ -39,8 +39,8 @@ var html = rd('index.html');
 var scripts = [];
 html.replace(/<script\s+src="([^"]+)"/g, function (m, src) { scripts.push(src); return m; });
 
-ok('index.html loads only local scripts, in order (engine, levels, save, platform, main)', function () {
-  var want = ['js/engine.js', 'js/levels.js', 'js/save.js', 'js/platform.js', 'js/main.js'];
+ok('index.html loads only local scripts, in order (engine, levels, save, audio, platform, main)', function () {
+  var want = ['js/engine.js', 'js/levels.js', 'js/save.js', 'js/audio.js', 'js/platform.js', 'js/main.js'];
   assert(scripts.join(',') === want.join(','), 'got ' + scripts.join(','));
 });
 
@@ -49,7 +49,7 @@ function assert(c, msg) { if (!c) throw new Error(msg); }
 var firstLoad = Buffer.byteLength(html, 'utf8');
 scripts.forEach(function (s) { firstLoad += size(s); });
 
-ok('first load is under the 150 KB target', function () {
+ok('first load is under the 100 KB target', function () {
   assert(firstLoad <= TARGET, 'first load ' + kb(firstLoad) + ' is over ' + kb(TARGET));
 });
 
@@ -91,7 +91,7 @@ ok('terms and privacy pages are dated 2026-12-17 and carry the template note', f
 
 console.log('\nsizes: index.html ' + kb(Buffer.byteLength(html, 'utf8')) +
   ', scripts ' + kb(firstLoad - Buffer.byteLength(html, 'utf8')) +
-  ', first load total ' + kb(firstLoad) + ' (target 150 KB, hard limit 250 KB)');
+  ', first load total ' + kb(firstLoad) + ' (target 100 KB, hard limit 250 KB)');
 jsFiles.forEach(function (f) { console.log('  ' + f + ' ' + kb(size(f))); });
 console.log('\n' + passed + ' passed, ' + failures + ' failed');
 process.exitCode = failures ? 1 : 0;

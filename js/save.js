@@ -9,7 +9,8 @@ var MRSave = (function () {
     return {
       v: 1,
       best: {},
-      settings: { sound: true, reduce: false, contrast: false, jumpKey: 'Space', flipTouch: false }
+      time: {},
+      settings: { sound: true, volume: 4, reduce: false, contrast: false, jumpKey: 'Space', flipTouch: false }
     };
   }
 
@@ -23,8 +24,16 @@ var MRSave = (function () {
         if (typeof v === 'number' && v >= 0 && v <= 3 && id.length < 20) out.best[id] = Math.floor(v);
       }
     }
+    if (d.time && typeof d.time === 'object') {
+      for (var tid in d.time) {
+        if (!Object.prototype.hasOwnProperty.call(d.time, tid)) continue;
+        var tv = d.time[tid];
+        if (typeof tv === 'number' && tv > 0 && tv <= 1000000 && tid.length < 20) out.time[tid] = Math.floor(tv);
+      }
+    }
     var s = d.settings;
     if (s && typeof s === 'object') {
+      if (typeof s.volume === 'number' && s.volume >= 1 && s.volume <= 5) out.settings.volume = Math.floor(s.volume);
       ['sound', 'reduce', 'contrast', 'flipTouch'].forEach(function (k) {
         if (typeof s[k] === 'boolean') out.settings[k] = s[k];
       });

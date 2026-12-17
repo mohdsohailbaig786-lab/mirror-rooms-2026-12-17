@@ -55,7 +55,7 @@ function makePage(storageMode) {
     };
   }
   var context = vm.createContext(sandbox);
-  ['js/engine.js', 'js/levels.js', 'js/save.js', 'js/platform.js', 'js/main.js'].forEach(function (f) {
+  ['js/engine.js', 'js/levels.js', 'js/save.js', 'js/audio.js', 'js/platform.js', 'js/main.js'].forEach(function (f) {
     vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), context, { filename: f });
   });
   var now = 1000;
@@ -127,6 +127,33 @@ ok('the settings screen opens and draws its rows', function () {
   page.key('keydown', 'Enter');
   page.frame(2);
   assert(page.texts.indexOf('Settings') >= 0, 'settings not drawn');
+});
+
+ok('the settings screen shows the volume row', function () {
+  var page = makePage('memory');
+  page.frame(1);
+  page.key('keydown', 'ArrowDown');
+  page.frame(1);
+  page.key('keydown', 'ArrowDown');
+  page.frame(1);
+  page.key('keydown', 'Enter');
+  page.frame(2);
+  assert(page.texts.some(function (t) { return /^Volume: 4 of 5/.test(t); }), 'volume row not drawn');
+});
+
+ok('the controls and credits screen opens from the title', function () {
+  var page = makePage('memory');
+  page.frame(1);
+  page.key('keydown', 'ArrowDown');
+  page.frame(1);
+  page.key('keydown', 'ArrowDown');
+  page.frame(1);
+  page.key('keydown', 'ArrowDown');
+  page.frame(1);
+  page.key('keydown', 'Enter');
+  page.frame(2);
+  assert(page.texts.indexOf('Controls and credits') >= 0, 'about screen not drawn');
+  assert(page.texts.indexOf('Something went wrong') < 0, 'error screen shown');
 });
 
 console.log('\n' + passed + ' passed, ' + failures + ' failed');

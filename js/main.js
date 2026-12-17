@@ -29,7 +29,6 @@
   var touchSeen = false;
   var confirmReset = false;
   var worldDoneFlag = false;
-  var audio = { ctx: null };
   var last = 0;
   var errorMsg = '';
 
@@ -117,45 +116,10 @@
 
   function persist() { SV.save(store, save); }
 
-  // ---------- sound (WebAudio tones made in code, unlocked by the first tap or key) ----------
-  function unlockAudio() {
-    try {
-      if (audio.ctx) {
-        if (audio.ctx.state === 'suspended') audio.ctx.resume();
-        return;
-      }
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audio.ctx = new AC();
-    } catch (e) {
-      audio.ctx = null;
-    }
-  }
-
-  function tone(freq, dur, type, vol, slide, delay) {
-    if (!save.settings.sound || !audio.ctx) return;
-    try {
-      var c = audio.ctx, t0 = c.currentTime + (delay || 0);
-      var o = c.createOscillator(), g = c.createGain();
-      o.type = type || 'square';
-      o.frequency.setValueAtTime(freq, t0);
-      if (slide) o.frequency.linearRampToValueAtTime(slide, t0 + dur);
-      g.gain.setValueAtTime(vol || 0.06, t0);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g);
-      g.connect(c.destination);
-      o.start(t0);
-      o.stop(t0 + dur + 0.02);
-    } catch (e) { /* sound is optional */ }
-  }
-
-  function sfx(name) {
-    if (name === 'jump') tone(520, 0.08, 'square', 0.04, 700);
-    else if (name === 'shard') tone(880, 0.1, 'triangle', 0.08, 1320);
-    else if (name === 'plate') tone(330, 0.07, 'sine', 0.08);
-    else if (name === 'death') tone(220, 0.3, 'sawtooth', 0.06, 80);
-    else if (name === 'win') { tone(660, 0.12, 'triangle', 0.08); tone(880, 0.12, 'triangle', 0.08, null, 0.12); tone(1320, 0.2, 'triangle', 0.08, null, 0.24); }
-    else if (name === 'click') tone(460, 0.04, 'sine', 0.05);
-  }
+  // ---------- sound (js/audio.js makes the tones in code; it starts on the first tap or key) ----------
+  function unlockAudio() { if (window.MRAudio) MRAudio.init(); }
+  function syncAudio() { if (window.MRAudio) MRAudio.setSettings(save.settings.sound, save.settings.volume); }
+  function sfx(name) { if (window.MRAudio && save.settings.sound) MRAudio.sfx(name); }
 
   // ---------- level session ----------
   function startLevel(i) {
@@ -163,7 +127,7 @@
       var L = LV[i];
       var P = E.parse(L);
       play = { i: i, L: L, P: P, s: E.initState(P), prev: null, hist: [], acc: 0, stepN: 0,
-        jumpBuf: 0, paused: false, started: false, stars: 0 };
+        jumpBuf: 0, paused: false, started: false, stars: 0, deaths: 0 };
       play.prev = play.s;
       particles = [];
       shake = 0;
@@ -227,6 +191,7 @@
     p.prev = prevS;
     p.s = ns;
     if (ns.dead) {
+      play.deaths++;
       sfx('death');
       shake = 0.6;
       burst(prevS.px, prevS.py, '#ff5566', 14);
@@ -251,6 +216,9 @@
     p.stars = st;
     var old = save.best[p.L.id] || 0;
     if (st > old) save.best[p.L.id] = st;
+    var oldT = save.time[p.L.id];
+    if (!oldT || ns.t < oldT) save.time[p.L.id] = ns.t;
+    p.bestT = save.time[p.L.id];
     persist();
     PF.gameplayStop();
     sfx('win');
@@ -318,18 +286,19 @@
 
   function drawTitle() {
     var p = pal(), cx = Wc / 2;
-    var y0 = Math.max(70, Hc * 0.2);
+    var y0 = Math.max(48, Hc * 0.1);
     text('Mirror Rooms', cx, y0, Math.min(46, Wc * 0.09), p.text);
     text('Walk, jump, and use your echo', cx, y0 + 38, Math.min(17, Wc * 0.035), p.sub);
     // small picture: a player and its mirrored echo
-    var gx = cx - 60, gy = y0 + 84;
+    var gx = cx - 60, gy = y0 + 70;
     rrect(gx, gy, 44, 44, 8); ctx.fillStyle = '#f4f6ff'; ctx.fill();
     rrect(gx + 76, gy, 44, 44, 8); ctx.lineWidth = 3; ctx.strokeStyle = p.accent; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
     ctx.beginPath(); ctx.moveTo(cx, gy - 8); ctx.lineTo(cx, gy + 52); ctx.lineWidth = 2; ctx.strokeStyle = p.dim; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-    var bw = Math.min(280, Wc * 0.7), bh = 54, bx = cx - bw / 2, by = gy + 84;
+    var bw = Math.min(280, Wc * 0.7), bh = 44, bx = cx - bw / 2, by = gy + 70;
     button('Play', bx, by, bw, bh, function () { playNext(); });
-    button('Levels', bx, by + bh + 14, bw, bh, function () { go('select'); });
-    button('Settings', bx, by + 2 * (bh + 14), bw, bh, function () { go('settings'); });
+    button('Levels', bx, by + bh + 10, bw, bh, function () { go('select'); });
+    button('Settings', bx, by + 2 * (bh + 10), bw, bh, function () { go('settings'); });
+    button('Controls and credits', bx, by + 3 * (bh + 10), bw, bh, function () { go('about'); });
   }
 
   function drawLock(cx, cy, color) {
@@ -405,7 +374,8 @@
     ctx.clip();
     var bw = Math.min(360, Wc - 40), bh = 48, bx = Wc / 2 - bw / 2, y = TOP + 16 - scrollY;
     var rows = [
-      ['Sound: ' + (s.sound ? 'on' : 'off'), function () { s.sound = !s.sound; persist(); sfx('click'); }],
+      ['Sound: ' + (s.sound ? 'on' : 'off'), function () { s.sound = !s.sound; persist(); syncAudio(); sfx('click'); }],
+      ['Volume: ' + s.volume + ' of 5', function () { s.volume = s.volume % 5 + 1; persist(); syncAudio(); sfx('click'); }],
       ['Reduced motion: ' + (s.reduce ? 'on' : 'off'), function () { s.reduce = !s.reduce; persist(); }],
       ['High contrast: ' + (s.contrast ? 'on' : 'off'), function () { s.contrast = !s.contrast; persist(); }],
       ['Jump key: ' + ({ Space: 'Space', KeyW: 'W', ArrowUp: 'Up arrow' })[s.jumpKey], function () {
@@ -450,7 +420,39 @@
     }
     button('Play again', bx, by + bh + 12, bw, bh, function () { startLevel(play.i); });
     button('Levels', bx, by + 2 * (bh + 12), bw, bh, function () { go('select'); });
+    var got = 0, all = play.P.shards.length, b;
+    for (b = 0; b < all; b++) if (play.s.sh & (1 << b)) got++;
+    var statLine = 'Time ' + (play.s.t / 10).toFixed(1) + ' s   Best ' + (play.bestT / 10).toFixed(1) +
+      ' s   Deaths ' + play.deaths + (all ? '   Shards ' + got + ' of ' + all : '');
+    text(statLine, cx, sy + 68, 14, p.sub);
     text(L.id, cx, Hc - 18, 13, p.dim);
+  }
+
+  function drawAbout() {
+    var p = pal(), cx = Wc / 2;
+    ctx.fillStyle = p.bar;
+    ctx.fillRect(0, 0, Wc, TOP);
+    button('Back', 10, 6, 110, 40, function () { go('title'); });
+    text('Controls and credits', cx + 55, TOP / 2, 20, p.text);
+    var rows = [
+      ['Controls', 18, p.text],
+      ['Keyboard: left and right arrows or A and D. Jump: Up, Space or W.', 14, p.sub],
+      ['R restarts the room. Z steps back one move. Esc or P pauses.', 14, p.sub],
+      ['Touch: use the left, right and jump buttons at the bottom of the screen.', 14, p.sub],
+      ['', 10, p.sub],
+      ['About', 18, p.text],
+      ['Mirror Rooms is a small puzzle game. Your echo repeats your moves', 14, p.sub],
+      ['from the other side of the room. Use it to press plates and hold doors.', 14, p.sub],
+      ['Sound is made by the game itself. No sound or image files are used.', 14, p.sub],
+      ['No ads, no accounts and no outside requests. Progress stays in this browser.', 14, p.sub],
+      ['', 10, p.sub],
+      ['Terms and privacy links are at the bottom of the title screen.', 14, p.dim]
+    ];
+    var y = TOP + 40;
+    rows.forEach(function (r) {
+      if (r[0]) text(r[0], cx, y, r[1], r[2]);
+      y += r[1] + 12;
+    });
   }
 
   function drawError() {
@@ -554,6 +556,14 @@
       ctx.fillRect(ox + pt.x * T - 3, oy + pt.y * T - 3, 6, 6);
     }
     ctx.globalAlpha = 1;
+
+    // one-line hint for rooms that teach the echo; shown for the first few seconds of a run
+    if (play.L.h && s.t < 80 && !play.paused) {
+      var hw = Math.min(Wc - 24, 600);
+      ctx.fillStyle = 'rgba(8,10,20,0.78)';
+      rrect(cx - hw / 2, TOP + 8, hw, 30, 8); ctx.fill();
+      text(play.L.h, cx, TOP + 23, 14, p.text);
+    }
 
     // top bar
     ctx.fillStyle = p.bar;
@@ -696,6 +706,7 @@
       if (screen === 'title') drawTitle();
       else if (screen === 'select') drawSelect();
       else if (screen === 'settings') drawSettings();
+      else if (screen === 'about') drawAbout();
       else if (screen === 'play' && play) {
         drawPlay();
         if (play.paused) drawPauseOverlay();
@@ -845,16 +856,21 @@
     keyL = false; keyR = false;
     pointers = {}; touchHeldNow();
     pause();
+    if (window.MRAudio) MRAudio.hide();
   });
 
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') pause();
+    if (document.visibilityState === 'hidden') {
+      pause();
+      if (window.MRAudio) MRAudio.hide();
+    }
   });
 
   window.addEventListener('resize', resize);
 
   // ---------- boot ----------
   resize();
+  syncAudio();
   try {
     if (!LV || !LV.length) throw new Error('no levels');
   } catch (e) {
