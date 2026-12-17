@@ -69,6 +69,7 @@ var MRLEVELS = [
   {
     id: "w2-1", w: 2, n: "Dusra haath", d: 6, m: null,
     mp: null, s: "222222222222222",
+    h: "The faded copy repeats your moves. Let it reach the plate.",
     rows: [
       ".........#......",
       ".........#......",
@@ -80,6 +81,7 @@ var MRLEVELS = [
   {
     id: "w2-2", w: 2, n: "Chhota shard", d: 7, m: null,
     mp: null, s: "2202222222222222",
+    h: "Shards are optional. Get them for the second star.",
     rows: [
       ".........#......",
       ".........#......",
@@ -91,6 +93,7 @@ var MRLEVELS = [
   {
     id: "w2-3", w: 2, n: "Ulta darwaza", d: 6, m: null,
     mp: null, s: "111111111111111",
+    h: "A door stays open while the copy stands in it.",
     rows: [
       "......#.........",
       "......#.........",
@@ -185,6 +188,17 @@ var MRLEVELS = [
       "....g#......",
       "S...g#....E.",
       "############",
+    ]
+  },
+  {
+    id: "w3-6", w: 3, n: "Dur ki plate", d: 5, m: null,
+    mp: null, s: "22032202222522222",
+    rows: [
+      ".....#.........",
+      ".....#.........",
+      "...#.#....#....",
+      "S..#.A.o.X#.a.E",
+      "###############",
     ]
   },
   {

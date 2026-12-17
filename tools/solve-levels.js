@@ -51,6 +51,7 @@ if (write) {
     lines.push('    id: ' + JSON.stringify(L.id) + ', w: ' + L.w + ', n: ' + JSON.stringify(L.n) +
       ', d: ' + (L.d || 0) + ', m: ' + (L.m === undefined ? 'null' : L.m) + ',');
     lines.push('    mp: ' + (L.mp ? JSON.stringify(L.mp) : 'null') + ', s: ' + JSON.stringify(L.s || '') + ',');
+    if (L.h) lines.push('    h: ' + JSON.stringify(L.h) + ',');
     lines.push('    rows: [');
     L.rows.forEach(function (r) { lines.push('      ' + JSON.stringify(r) + ','); });
     lines.push('    ]');
