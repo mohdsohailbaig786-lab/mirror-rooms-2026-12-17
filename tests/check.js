@@ -29,7 +29,7 @@ ok('required files are present', function () {
 var jsFiles = fs.readdirSync(path.join(root, 'js')).filter(function (f) { return /\.js$/.test(f); }).map(function (f) { return 'js/' + f; });
 
 ok('every script passes a syntax check', function () {
-  jsFiles.concat(['tools/solve-levels.js', 'tests/check.js', 'tests/logic.test.js', 'tests/levels.test.js', 'tests/smoke.js']).forEach(function (f) {
+  jsFiles.concat(['tools/solve-levels.js', 'tests/check.js', 'tests/logic.test.js', 'tests/levels.test.js', 'tests/smoke.js', 'tests/screens.test.js', 'tests/fakepage.js']).forEach(function (f) {
     childProcess.execFileSync(process.execPath, ['--check', path.join(root, f)], { stdio: 'pipe' });
   });
 });

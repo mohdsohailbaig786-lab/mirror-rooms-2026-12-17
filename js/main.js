@@ -4,43 +4,61 @@
   var E = window.MRE, LV = window.MRLEVELS, SV = window.MRSave, PF = window.MRPlatform;
   var C = E.C;
   var WORLD_NAMES = ['Teach', 'Apply', 'Twist', 'Combine'];
-  var TOP = 52;          // top bar height (css px)
-  var BOTTOM = 120;      // touch strip height (css px)
-  var MAX_HIST = 400;    // undo depth in ticks
+  var TOP = 52;             // top bar height (css px)
+  var MAX_HIST = 400;       // undo depth in ticks
+  var MIN_TARGET = 44;      // smallest touch target (css px)
+  var INTRO_TIME = 2.2;     // seconds the room title card shows
+  var FADE_SPEED = 5;       // screen fade, per second
+  var FLASH_SPEED = 5;      // death flash, per second
 
   var canvas = document.getElementById('game');
   var ctx = canvas.getContext('2d');
   var store = SV.store();
   var save = SV.load(store);
+  var storeOK = !!store;    // false when localStorage is blocked or a write fails
+  var reducedMQ = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   var Wc = 800, Hc = 450, DPR = 1;
   var screen = 'title';
   var focus = 0;
-  var hits = [];          // clickable rectangles from the last drawn frame
-  var touchBtns = [];     // touch buttons from the last drawn frame
-  var pointers = {};      // pointerId -> 'l' | 'r' | 'j'
+  var kbMode = false;       // focus ring is drawn only after a key press
+  var hits = [];            // clickable rectangles from the last drawn frame
+  var touchBtns = [];       // touch buttons from the last drawn frame
+  var pointers = {};        // pointerId -> 'l' | 'r' | 'j'
   var tL = false, tR = false, keyL = false, keyR = false;
   var drag = null;
+  var hover = null;         // mouse position over the canvas, or null
   var scrollY = 0, maxScroll = 0;
-  var play = null;        // current level session
+  var play = null;          // current level session
   var particles = [];
-  var shake = 0;
-  var lay = { T: 32, ox: 0, oy: 0 };
+  var shake = 0, fadeT = 0, flashT = 0, clock = 0;
   var touchSeen = false;
   var confirmReset = false;
   var worldDoneFlag = false;
+  var settingsFrom = 'title';
   var last = 0;
   var errorMsg = '';
 
   // ---------- helpers ----------
+  // Reduced motion: the game setting, or the device setting when the game setting is not on.
+  function motionOff() {
+    return !!(save.settings.reduce || (reducedMQ && reducedMQ.matches));
+  }
+
   function pal() {
     if (save.settings.contrast) {
-      return { bg: '#000000', room: '#05070f', wall: '#6b7bbd', wallEdge: '#ffffff', text: '#ffffff',
-        sub: '#e6ecff', accent: '#00e5ff', btn: '#000000', btnEdge: '#ffffff', bar: '#000000', dim: '#8a93b8' };
+      return { contrast: true, bg: '#000000', room: '#05070f', wall: '#6b7bbd', wallEdge: '#ffffff', text: '#ffffff',
+        sub: '#e6ecff', accent: '#00e5ff', btn: '#000000', btnHover: '#1d2a55', btnPress: '#2b3d7a', btnEdge: '#ffffff',
+        off: '#0a0a0a', offEdge: '#6b7bbd', bar: '#000000', dim: '#c9d2f0', ring: '#ffff00', echo: '#00e5ff',
+        echoFill: 'rgba(0,229,255,0.45)', dust: '#ffffff' };
     }
-    return { bg: '#0b0f1e', room: '#10172e', wall: '#2a3358', wallEdge: '#4a5684', text: '#f4f6ff',
-      sub: '#b8c2e6', accent: '#4fd8ff', btn: '#151b35', btnEdge: '#4a5684', bar: '#0e1428', dim: '#6b7599' };
+    return { contrast: false, bg: '#0b0f1e', room: '#10172e', wall: '#2a3358', wallEdge: '#4a5684', text: '#f4f6ff',
+      sub: '#b8c2e6', accent: '#4fd8ff', btn: '#151b35', btnHover: '#1f2a52', btnPress: '#0f1530', btnEdge: '#4a5684',
+      off: '#0a0d18', offEdge: '#2a3358', bar: '#0e1428', dim: '#7480a8', ring: '#4fd8ff', echo: '#4fd8ff',
+      echoFill: 'rgba(79,216,255,0.28)', dust: '#c9d4ff' };
   }
+
+  function hash(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
 
   function rrect(x, y, w, h, r) {
     ctx.beginPath();
@@ -52,12 +70,27 @@
     ctx.closePath();
   }
 
-  function text(str, x, y, size, color, align) {
+  function setFont(size) {
     ctx.font = 'bold ' + Math.round(size) + 'px system-ui, -apple-system, Segoe UI, Arial, sans-serif';
+  }
+
+  function text(str, x, y, size, color, align) {
+    setFont(size);
     ctx.fillStyle = color;
     ctx.textAlign = align || 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(str, x, y);
+  }
+
+  // Shortens a string with "..." so it fits in maxW pixels (used for room titles on cards).
+  function fitText(str, maxW, size) {
+    setFont(size);
+    if (!ctx.measureText) return str;
+    var w = ctx.measureText(str).width;
+    if (!w || w <= maxW) return str;
+    var s = str;
+    while (s.length > 1 && ctx.measureText(s + '...').width > maxW) s = s.slice(0, -1);
+    return s + '...';
   }
 
   function starPath(cx, cy, R, r) {
@@ -69,8 +102,8 @@
     ctx.closePath();
   }
 
-  function inside(r, x, y) {
-    return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  function inRect(x, y, w, h, px, py) {
+    return px !== null && px !== undefined && px >= x && px <= x + w && py >= y && py <= y + h;
   }
 
   function pos(e) {
@@ -78,33 +111,37 @@
     return { x: e.clientX - b.left, y: e.clientY - b.top };
   }
 
-  function button(label, x, y, w, h, fn) {
+  // A button. off = true draws it dim and makes it unclickable (disabled).
+  function button(label, x, y, w, h, fn, off) {
     var p = pal();
     var idx = hits.length;
-    var focused = screen !== 'play' && idx === focus;
-    hits.push({ x: x, y: y, w: w, h: h, fn: fn });
-    rrect(x, y, w, h, 10);
-    ctx.fillStyle = p.btn;
+    var hot = !off && inRect(x, y, w, h, hover && hover.x, hover && hover.y);
+    var down = !off && !!drag && !drag.moved && inRect(x, y, w, h, drag.x, drag.y);
+    var focused = !off && kbMode && screen !== 'play' && idx === focus;
+    if (!off) hits.push({ x: x, y: y, w: w, h: h, fn: fn });
+    var dy = down ? 2 : 0;
+    if (focused) {
+      rrect(x - 4, y + dy - 4, w + 8, h + 8, 14);
+      ctx.lineWidth = 3; ctx.strokeStyle = p.ring; ctx.stroke();
+    }
+    rrect(x, y + dy, w, h, 10);
+    ctx.fillStyle = off ? p.off : down ? p.btnPress : hot ? p.btnHover : p.btn;
     ctx.fill();
-    rrect(x, y, w, h, 10);
-    ctx.lineWidth = focused ? 4 : 2;
-    ctx.strokeStyle = focused ? p.accent : p.btnEdge;
+    rrect(x, y + dy, w, h, 10);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = off ? p.offEdge : p.btnEdge;
     ctx.stroke();
-    text(label, x + w / 2, y + h / 2, Math.min(20, h * 0.42), p.text);
+    text(label, x + w / 2, y + h / 2 + dy, Math.min(20, h * 0.42), off ? p.dim : p.text);
   }
 
   function go(name) {
     if (screen === 'play' && name !== 'play') PF.gameplayStop();
+    if (name !== screen) fadeT = motionOff() ? 0 : 1;
     screen = name;
     focus = 0;
     scrollY = 0;
     confirmReset = false;
     if (name !== 'done') worldDoneFlag = false;
-  }
-
-  function levelIndex(id) {
-    for (var i = 0; i < LV.length; i++) if (LV[i].id === id) return i;
-    return -1;
   }
 
   function worldDone(w) {
@@ -114,7 +151,19 @@
     return true;
   }
 
-  function persist() { SV.save(store, save); }
+  function allDone() {
+    if (!LV.length) return false;
+    for (var i = 0; i < LV.length; i++) if ((save.best[LV[i].id] || 0) < 1) return false;
+    return true;
+  }
+
+  function starsTotal() {
+    var n = 0;
+    for (var i = 0; i < LV.length; i++) n += Math.min(3, save.best[LV[i].id] || 0);
+    return n;
+  }
+
+  function persist() { storeOK = SV.save(store, save); }
 
   // ---------- sound (js/audio.js makes the tones in code; it starts on the first tap or key) ----------
   function unlockAudio() { if (window.MRAudio) MRAudio.init(); }
@@ -127,10 +176,11 @@
       var L = LV[i];
       var P = E.parse(L);
       play = { i: i, L: L, P: P, s: E.initState(P), prev: null, hist: [], acc: 0, stepN: 0,
-        jumpBuf: 0, paused: false, started: false, stars: 0, deaths: 0 };
+        jumpBuf: 0, paused: false, started: false, stars: 0, deaths: 0, intro: INTRO_TIME, sq: 0, faceDir: 1 };
       play.prev = play.s;
       particles = [];
       shake = 0;
+      flashT = 0;
       go('play');
     } catch (e) {
       errorMsg = 'This room could not be opened.';
@@ -138,7 +188,8 @@
     }
   }
 
-  function restartRoom() {
+  // Back to the start of the room. A death gets a red flash; a manual restart a short fade.
+  function restartRoom(kind) {
     if (!play) return;
     var p = play;
     p.s = E.initState(p.P);
@@ -147,6 +198,8 @@
     p.acc = 0;
     p.stepN = 0;
     p.jumpBuf = 0;
+    p.sq = 0;
+    if (kind === 'manual' && !motionOff()) fadeT = Math.max(fadeT, 0.6);
   }
 
   function undo() {
@@ -167,10 +220,20 @@
   }
 
   function burst(x, y, color, n) {
-    if (save.settings.reduce) return;
+    if (motionOff()) return;
     for (var k = 0; k < n; k++) {
       var a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 4;
       particles.push({ x: x + 0.5, y: y + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, life: 0.5 + Math.random() * 0.4, color: color });
+    }
+  }
+
+  // Dust puff at the feet when the player lands. Pushed out sideways, drifts up and fades.
+  function dust(x, y, n) {
+    if (motionOff()) return;
+    for (var k = 0; k < n; k++) {
+      var dir = k % 2 ? 1 : -1;
+      particles.push({ x: x, y: y, vx: dir * (1 + Math.random() * 2), vy: -(0.5 + Math.random() * 1.5),
+        life: 0.35 + Math.random() * 0.2, color: pal().dust });
     }
   }
 
@@ -185,6 +248,7 @@
       PF.gameplayStart();
     }
     var prevS = p.s;
+    var G = E.gravityAt(P, prevS.px, prevS.py);
     p.hist.push({ s: prevS });
     if (p.hist.length > MAX_HIST) p.hist.shift();
     var ns = E.tick(P, prevS, E.INPUTS[idx]);
@@ -193,17 +257,24 @@
     if (ns.dead) {
       play.deaths++;
       sfx('death');
-      shake = 0.6;
+      shake = motionOff() ? 0 : 0.6;
+      flashT = motionOff() ? 0 : 1;
       burst(prevS.px, prevS.py, '#ff5566', 14);
-      restartRoom();
+      restartRoom('death');
       return;
+    }
+    // Landing: falling in the gravity direction and now stopped.
+    if (ns.vy === 0 && prevS.vy * G > 0) {
+      sfx('land');
+      p.sq = motionOff() ? 0 : 1;
+      dust(ns.px + 0.5, ns.py + (G > 0 ? 1 : 0), 6);
     }
     if (ns.sh !== prevS.sh) {
       sfx('shard');
       burst(ns.px, ns.py, '#4fe8ff', 12);
     }
     if (ns.open !== prevS.open) sfx('plate');
-    if (j && ns.vy < 0 && prevS.vy >= 0) sfx('jump');
+    if (j && ns.vy * G < 0 && prevS.vy * G >= 0) sfx('jump');
     if (ns.won) {
       finishLevel(ns);
     }
@@ -242,6 +313,7 @@
   }
 
   function playNext() {
+    if (allDone()) { startLevel(0); return; }
     var i = 0;
     for (; i < LV.length; i++) {
       if (SV.unlocked(LV, save.best, i) && (save.best[LV[i].id] || 0) < 1) break;
@@ -252,7 +324,9 @@
 
   // ---------- update ----------
   function update(dt) {
+    clock += dt;
     if (screen === 'play' && play && !play.paused) {
+      if (play.intro > 0) play.intro -= dt;
       play.acc += dt;
       while (play.acc >= C.FIXED_DT) {
         play.acc -= C.FIXED_DT;
@@ -264,6 +338,9 @@
         }
       }
     }
+    fadeT = Math.max(0, fadeT - dt * FADE_SPEED);
+    flashT = Math.max(0, flashT - dt * FLASH_SPEED);
+    if (play) play.sq = Math.max(0, (play.sq || 0) - dt * 7);
     for (var k = particles.length - 1; k >= 0; k--) {
       var q = particles[k];
       q.x += q.vx * dt * 0.5;
@@ -284,21 +361,46 @@
     ctx.stroke();
   }
 
+  // Quiet drifting dots behind the menus. Still when motion is off.
+  function drawBackdrop(p) {
+    ctx.fillStyle = p.bg;
+    ctx.fillRect(0, 0, Wc, Hc);
+    var still = motionOff();
+    for (var i = 0; i < 40; i++) {
+      var rx = hash(i + 1), ry = hash(i + 101), rs = hash(i + 201);
+      var x = rx * Wc, y = ry * Hc;
+      if (!still) y = ((y - clock * (6 + rs * 14)) % Hc + Hc) % Hc;
+      ctx.globalAlpha = 0.12 + rs * 0.3;
+      ctx.fillStyle = i % 5 === 0 ? p.accent : p.sub;
+      var r = 1 + rs * 2;
+      ctx.fillRect(x, y, r, r);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawTitle() {
     var p = pal(), cx = Wc / 2;
-    var y0 = Math.max(48, Hc * 0.1);
+    drawBackdrop(p);
+    var big = Hc >= 380;
+    var y0 = big ? Math.max(48, Hc * 0.1) : 36;
     text('Mirror Rooms', cx, y0, Math.min(46, Wc * 0.09), p.text);
-    text('Walk, jump, and use your echo', cx, y0 + 38, Math.min(17, Wc * 0.035), p.sub);
-    // small picture: a player and its mirrored echo
-    var gx = cx - 60, gy = y0 + 70;
-    rrect(gx, gy, 44, 44, 8); ctx.fillStyle = '#f4f6ff'; ctx.fill();
-    rrect(gx + 76, gy, 44, 44, 8); ctx.lineWidth = 3; ctx.strokeStyle = p.accent; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
-    ctx.beginPath(); ctx.moveTo(cx, gy - 8); ctx.lineTo(cx, gy + 52); ctx.lineWidth = 2; ctx.strokeStyle = p.dim; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-    var bw = Math.min(280, Wc * 0.7), bh = 44, bx = cx - bw / 2, by = gy + 70;
+    if (big) {
+      text('Walk, jump, and use your echo', cx, y0 + 38, Math.min(17, Wc * 0.035), p.sub);
+      // small picture: a player and its mirrored echo
+      var bob = motionOff() ? 0 : Math.sin(clock * 2) * 3;
+      var gx = cx - 60, gy = y0 + 70 + bob;
+      rrect(gx, gy, 44, 44, 8); ctx.fillStyle = '#f4f6ff'; ctx.fill();
+      rrect(gx + 76, gy, 44, 44, 8); ctx.lineWidth = 3; ctx.strokeStyle = p.accent; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(cx, gy - 8); ctx.lineTo(cx, gy + 52); ctx.lineWidth = 2; ctx.strokeStyle = p.dim; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    var bw = Math.min(280, Wc * 0.7), gap = 10, bx = cx - bw / 2;
+    var by = big ? y0 + 140 : y0 + 30;
+    var bh = Math.max(MIN_TARGET, Math.min(48, Math.floor((Hc - 8 - by - 3 * gap) / 4)));
     button('Play', bx, by, bw, bh, function () { playNext(); });
-    button('Levels', bx, by + bh + 10, bw, bh, function () { go('select'); });
-    button('Settings', bx, by + 2 * (bh + 10), bw, bh, function () { go('settings'); });
-    button('Controls and credits', bx, by + 3 * (bh + 10), bw, bh, function () { go('about'); });
+    button('Levels', bx, by + (bh + gap), bw, bh, function () { go('select'); });
+    button('Settings', bx, by + 2 * (bh + gap), bw, bh, function () { settingsFrom = 'title'; go('settings'); });
+    button('Controls and credits', bx, by + 3 * (bh + gap), bw, bh, function () { go('about'); });
+    if (allDone()) text('All rooms done. Thank you for playing.', cx, Hc - 16, 13, p.accent);
   }
 
   function drawLock(cx, cy, color) {
@@ -311,18 +413,59 @@
     ctx.stroke();
   }
 
-  function drawSelect() {
+  function drawTopBar(label, rightText) {
     var p = pal();
     ctx.fillStyle = p.bar;
     ctx.fillRect(0, 0, Wc, TOP);
-    button('Back', 10, 6, 110, 40, function () { go('title'); });
-    text('Levels', Wc / 2 + 55, TOP / 2, 20, p.text);
+    button('Back', 10, 4, 110, MIN_TARGET, function () { if (screen === 'settings') backFromSettings(); else go('title'); });
+    text(label, Wc / 2, TOP / 2, 20, p.text);
+    if (rightText) text(rightText, Wc - 14, TOP / 2, 14, p.sub, 'right');
+  }
+
+  // One level card. Open cards are buttons; locked cards are shown dim and cannot be clicked.
+  function drawCard(li, k, x, y, w, h) {
+    var p = pal(), L = LV[li];
+    var open = SV.unlocked(LV, save.best, li);
+    var best = Math.min(3, save.best[L.id] || 0);
+    var idx = hits.length;
+    var hot = open && inRect(x, y, w, h, hover && hover.x, hover && hover.y);
+    var down = open && !!drag && !drag.moved && inRect(x, y, w, h, drag.x, drag.y);
+    var focused = open && kbMode && idx === focus;
+    if (open) hits.push({ x: x, y: y, w: w, h: h, fn: (function (i) { return function () { startLevel(i); }; })(li) });
+    var dy = down ? 2 : 0;
+    var num = L.w + '.' + L.id.split('-')[1];
+    rrect(x, y + dy, w, h, 12);
+    ctx.fillStyle = !open ? p.off : down ? p.btnPress : hot ? p.btnHover : p.btn;
+    ctx.fill();
+    rrect(x, y + dy, w, h, 12);
+    ctx.lineWidth = focused ? 4 : 2;
+    ctx.strokeStyle = focused ? p.ring : open ? p.btnEdge : p.offEdge;
+    ctx.stroke();
+    if (!open) {
+      text(num, x + 12, y + 16 + dy, 15, p.dim, 'left');
+      drawLock(x + w / 2, y + h / 2 + dy, p.dim);
+      text('Locked', x + w / 2, y + h - 16 + dy, 12, p.dim);
+      return;
+    }
+    text(num, x + 12, y + 16 + dy, 15, p.text, 'left');
+    text(fitText(L.n, w - 24, 13), x + 12, y + 38 + dy, 13, p.sub, 'left');
+    for (var s = 0; s < 3; s++) drawStar(x + 18 + s * 18, y + h - 22 + dy, 6.5, s < best, p.accent);
+    var t = save.time[L.id];
+    text(t ? 'Best ' + (t / 10).toFixed(1) + ' s' : 'Not done', x + w - 12, y + h - 20 + dy, 12, t ? p.text : p.dim, 'right');
+  }
+
+  function drawSelect() {
+    var p = pal();
+    drawBackdrop(p);
+    drawTopBar('Levels', 'Stars ' + starsTotal() + ' of ' + LV.length * 3);
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, TOP, Wc, Hc - TOP);
     ctx.clip();
-    var gap = 10, tw = Math.min(118, (Wc - 32 - 5 * gap) / 6), th = 56;
-    var y = TOP + 12 - scrollY;
+    var gap = 12, pad = 16, ch = 84;
+    var cols = Math.max(2, Math.floor((Wc - pad * 2 + gap) / (150 + gap)));
+    var cw = Math.floor((Wc - pad * 2 - (cols - 1) * gap) / cols);
+    var y = TOP + 10 - scrollY;
     var worlds = [];
     LV.forEach(function (L, i) {
       var w = null;
@@ -331,52 +474,44 @@
       w.items.push(i);
     });
     worlds.forEach(function (wd) {
-      text('World ' + wd.w + ': ' + (WORLD_NAMES[wd.w - 1] || ''), 16, y + 9, 15, p.sub, 'left');
-      y += 28;
+      var got = 0;
+      wd.items.forEach(function (li) { got += Math.min(3, save.best[LV[li].id] || 0); });
+      text('World ' + wd.w + '  ' + (WORLD_NAMES[wd.w - 1] || ''), pad, y + 12, 16, p.text, 'left');
+      text(got + ' of ' + wd.items.length * 3 + ' stars', Wc - pad, y + 12, 13, p.sub, 'right');
+      y += 34;
       wd.items.forEach(function (li, k) {
-        var x = 16 + k * (tw + gap);
-        var open = SV.unlocked(LV, save.best, li);
-        var best = save.best[LV[li].id] || 0;
-        var visible = y >= TOP && y + th <= Hc;
-        if (visible && open) {
-          hits.push({ x: x, y: y, w: tw, h: th, fn: (function (i) { return function () { startLevel(i); }; })(li) });
-        }
-        if (y + th >= TOP && y <= Hc) {
-          rrect(x, y, tw, th, 10);
-          ctx.fillStyle = open ? p.btn : '#0a0d18';
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = open ? p.btnEdge : '#2a3358';
-          ctx.stroke();
-          if (open) {
-            text(wd.w + '.' + (k + 1), x + tw / 2, y + 19, 18, p.text);
-            for (var s = 0; s < 3; s++) drawStar(x + tw / 2 + (s - 1) * 17, y + 42, 6, s < best, p.accent);
-          } else {
-            drawLock(x + tw / 2, y + th / 2 - 2, p.dim);
-          }
-        }
+        var col = k % cols, row = Math.floor(k / cols);
+        var x = pad + col * (cw + gap), cy = y + row * (ch + gap);
+        if (cy + ch >= TOP && cy <= Hc) drawCard(li, k, x, cy, cw, ch);
       });
-      y += th + 22;
+      y += Math.ceil(wd.items.length / cols) * (ch + gap) + 10;
     });
     ctx.restore();
-    maxScroll = Math.max(0, y + scrollY - Hc + 10);
+    maxScroll = Math.max(0, y + scrollY - Hc + 16);
+  }
+
+  // Screens that scroll with the wheel and drag.
+  function scrolls() { return screen === 'select' || screen === 'settings' || screen === 'about'; }
+
+  function backFromSettings() {
+    if (settingsFrom === 'play' && play) go('play');
+    else go('title');
   }
 
   function drawSettings() {
     var p = pal(), s = save.settings;
-    ctx.fillStyle = p.bar;
-    ctx.fillRect(0, 0, Wc, TOP);
-    button('Back', 10, 6, 110, 40, function () { go('title'); });
-    text('Settings', Wc / 2 + 55, TOP / 2, 20, p.text);
+    drawBackdrop(p);
+    drawTopBar('Settings', null);
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, TOP, Wc, Hc - TOP);
     ctx.clip();
     var bw = Math.min(360, Wc - 40), bh = 48, bx = Wc / 2 - bw / 2, y = TOP + 16 - scrollY;
+    var deviceReduce = !!(reducedMQ && reducedMQ.matches);
     var rows = [
       ['Sound: ' + (s.sound ? 'on' : 'off'), function () { s.sound = !s.sound; persist(); syncAudio(); sfx('click'); }],
       ['Volume: ' + s.volume + ' of 5', function () { s.volume = s.volume % 5 + 1; persist(); syncAudio(); sfx('click'); }],
-      ['Reduced motion: ' + (s.reduce ? 'on' : 'off'), function () { s.reduce = !s.reduce; persist(); }],
+      ['Reduced motion: ' + (s.reduce ? 'on' : deviceReduce ? 'on (device setting)' : 'off'), function () { s.reduce = !s.reduce; persist(); }],
       ['High contrast: ' + (s.contrast ? 'on' : 'off'), function () { s.contrast = !s.contrast; persist(); }],
       ['Jump key: ' + ({ Space: 'Space', KeyW: 'W', ArrowUp: 'Up arrow' })[s.jumpKey], function () {
         var k = SV.JUMP_KEYS, n = k.indexOf(s.jumpKey);
@@ -396,63 +531,110 @@
       button(r[0], bx, y, bw, bh, r[1]);
       y += bh + 12;
     });
+    if (!storeOK) {
+      text('Browser storage is blocked. Progress lasts this session only.', Wc / 2, y + 16, 14, p.sub);
+      y += 40;
+    }
     ctx.restore();
-    maxScroll = Math.max(0, y + scrollY - Hc + 10);
+    maxScroll = Math.max(0, y + scrollY - Hc + 16);
   }
 
   function drawDone() {
     var p = pal(), cx = Wc / 2, st = play.stars, L = play.L;
     var lockedLabel = ['Reach the exit', 'All shards', 'Quick run'];
-    text('Level done', cx, Math.max(60, Hc * 0.16), 30, p.text);
-    if (worldDoneFlag) text('World complete', cx, Math.max(60, Hc * 0.16) + 36, 18, p.accent);
-    var sy = Hc * 0.36 + (worldDoneFlag ? 10 : 0);
+    var last = play.i === LV.length - 1;
+    var gameDone = last && allDone();
+    var hy = Math.max(34, Math.min(64, Hc * 0.12));
+    text(gameDone ? 'Game complete' : 'Level done', cx, hy, 30, p.text);
+    text(L.id + '  ' + L.n, cx, hy + 30, 16, p.sub);
+    if (worldDoneFlag && !gameDone) text('World complete', cx, hy + 54, 16, p.accent);
+    var R = Math.min(30, Hc * 0.07);
+    var sy = hy + (worldDoneFlag && !gameDone ? 110 : 90);
     for (var k = 1; k <= 3; k++) {
       var sx = cx + (k - 2) * 78;
-      drawStar(sx, sy, 30, k <= st, p.accent);
-      text(lockedLabel[k - 1], sx, sy + 46, 13, k <= st ? p.text : p.dim);
+      drawStar(sx, sy, R, k <= st, p.accent);
+      text(lockedLabel[k - 1], sx, sy + R + 16, 13, k <= st ? p.text : p.dim);
     }
-    var bw = Math.min(260, Wc * 0.7), bh = 50, bx = cx - bw / 2, by = sy + 84;
-    var next = play.i + 1;
-    if (next < LV.length && SV.unlocked(LV, save.best, next)) {
-      button('Next room', bx, by, bw, bh, function () { startLevel(next); });
-    } else {
-      button('Levels', bx, by, bw, bh, function () { go('select'); });
-    }
-    button('Play again', bx, by + bh + 12, bw, bh, function () { startLevel(play.i); });
-    button('Levels', bx, by + 2 * (bh + 12), bw, bh, function () { go('select'); });
     var got = 0, all = play.P.shards.length, b;
     for (b = 0; b < all; b++) if (play.s.sh & (1 << b)) got++;
     var statLine = 'Time ' + (play.s.t / 10).toFixed(1) + ' s   Best ' + (play.bestT / 10).toFixed(1) +
       ' s   Deaths ' + play.deaths + (all ? '   Shards ' + got + ' of ' + all : '');
-    text(statLine, cx, sy + 68, 14, p.sub);
-    text(L.id, cx, Hc - 18, 13, p.dim);
+    var statY = sy + R + 42;
+    text(statLine, cx, statY, 14, p.sub);
+    var rows = [];
+    var next = play.i + 1;
+    if (gameDone) rows.push(['Game summary', function () { go('end'); }]);
+    else if (next < LV.length && SV.unlocked(LV, save.best, next)) rows.push(['Next room', function () { startLevel(next); }]);
+    else rows.push(['Levels', function () { go('select'); }]);
+    rows.push(['Play again', function () { startLevel(play.i); }]);
+    rows.push(['Levels', function () { go('select'); }]);
+    var bw = Math.min(260, Wc * 0.7), gap = 10, bx = cx - bw / 2, by = statY + 28;
+    var bh = Math.max(MIN_TARGET, Math.min(50, Math.floor((Hc - by - 12 - (rows.length - 1) * gap) / rows.length)));
+    rows.forEach(function (r, i) { button(r[0], bx, by + i * (bh + gap), bw, bh, r[1]); });
+  }
+
+  function drawEnd() {
+    var p = pal(), cx = Wc / 2, stars = starsTotal(), total = LV.length * 3, timeSum = 0;
+    LV.forEach(function (L) { if (save.time[L.id]) timeSum += save.time[L.id]; });
+    drawBackdrop(p);
+    text('Game complete', cx, Math.max(60, Hc * 0.18), 34, p.text);
+    text('All ' + LV.length + ' rooms in 4 worlds are done.', cx, Math.max(60, Hc * 0.18) + 40, 16, p.sub);
+    text('Stars ' + stars + ' of ' + total, cx, Math.max(60, Hc * 0.18) + 84, 20, p.accent);
+    text('Sum of your best times ' + (timeSum / 10).toFixed(1) + ' s', cx, Math.max(60, Hc * 0.18) + 112, 14, p.sub);
+    var bw = Math.min(260, Wc * 0.7), gap = 10, bx = cx - bw / 2, by = Hc * 0.6;
+    var bh = Math.max(MIN_TARGET, Math.min(50, Math.floor((Hc - by - 16 - gap) / 2)));
+    button('Levels', bx, by, bw, bh, function () { go('select'); });
+    button('Title', bx, by + bh + gap, bw, bh, function () { go('title'); });
+  }
+
+  // Splits a line into lines that fit maxW pixels at this size (words only; a long word is kept whole).
+  function wrapLine(str, maxW, size) {
+    setFont(size);
+    var words = str.split(" "), out = [], cur = "";
+    words.forEach(function (w) {
+      var t = cur ? cur + " " + w : w;
+      if (!ctx.measureText || !cur || ctx.measureText(t).width <= maxW) cur = t;
+      else { out.push(cur); cur = w; }
+    });
+    if (cur || !out.length) out.push(cur);
+    return out;
   }
 
   function drawAbout() {
     var p = pal(), cx = Wc / 2;
-    ctx.fillStyle = p.bar;
-    ctx.fillRect(0, 0, Wc, TOP);
-    button('Back', 10, 6, 110, 40, function () { go('title'); });
-    text('Controls and credits', cx + 55, TOP / 2, 20, p.text);
+    drawBackdrop(p);
+    drawTopBar("Controls and credits", null);
     var rows = [
-      ['Controls', 18, p.text],
-      ['Keyboard: left and right arrows or A and D. Jump: Up, Space or W.', 14, p.sub],
-      ['R restarts the room. Z steps back one move. Esc or P pauses.', 14, p.sub],
-      ['Touch: use the left, right and jump buttons at the bottom of the screen.', 14, p.sub],
-      ['', 10, p.sub],
-      ['About', 18, p.text],
-      ['Mirror Rooms is a small puzzle game. Your echo repeats your moves', 14, p.sub],
-      ['from the other side of the room. Use it to press plates and hold doors.', 14, p.sub],
-      ['Sound is made by the game itself. No sound or image files are used.', 14, p.sub],
-      ['No ads, no accounts and no outside requests. Progress stays in this browser.', 14, p.sub],
-      ['', 10, p.sub],
-      ['Terms and privacy links are at the bottom of the title screen.', 14, p.dim]
+      ["Controls", 18, p.text],
+      ["Keyboard: left and right arrows or A and D. Jump: Up, Space or W.", 14, p.sub],
+      ["R restarts the room. Z steps back one move. Esc or P pauses.", 14, p.sub],
+      ["Touch: use the left, right and jump buttons at the bottom of the screen.", 14, p.sub],
+      ["", 10, p.sub],
+      ["About", 18, p.text],
+      ["Mirror Rooms is a small puzzle game. Your echo repeats your moves from the other side of the room. Use it to press plates and hold doors.", 14, p.sub],
+      ["Sound is made by the game itself. No sound or image files are used.", 14, p.sub],
+      ["No ads, no accounts and no outside requests. Progress stays in this browser.", 14, p.sub],
+      ["", 10, p.sub],
+      ["Terms and privacy links are at the bottom of every screen.", 14, p.dim]
     ];
-    var y = TOP + 40;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, TOP, Wc, Hc - TOP);
+    ctx.clip();
+    var y = TOP + 36 - scrollY, maxW = Math.min(Wc - 32, 560);
     rows.forEach(function (r) {
-      if (r[0]) text(r[0], cx, y, r[1], r[2]);
-      y += r[1] + 12;
+      if (r[0]) {
+        wrapLine(r[0], maxW, r[1]).forEach(function (ln) {
+          text(ln, cx, y, r[1], r[2]);
+          y += r[1] + 6;
+        });
+        y += 6;
+      } else {
+        y += r[1];
+      }
     });
+    ctx.restore();
+    maxScroll = Math.max(0, y + scrollY - Hc + 16);
   }
 
   function drawError() {
@@ -462,20 +644,20 @@
     button('Reload', cx - 110, Hc * 0.56, 220, 50, function () { location.reload(); });
   }
 
-  // Draws the room and the top bar (and touch strip).
+  // Draws the room, the title card, the top bar and (on touch screens) the touch strip.
   function drawPlay() {
     var p = pal(), P = play.P, s = play.s, pr = play.prev, cx = Wc / 2;
     var showTouch = touchSeen || Wc < Hc;
-    var areaB = Hc - (showTouch ? BOTTOM : 0);
+    var bot = Hc < 420 ? 104 : 120;
+    var areaB = Hc - (showTouch ? bot : 0);
     var areaH = areaB - TOP - 12, areaW = Wc - 16;
     var T = Math.max(8, Math.floor(Math.min(areaW / P.W, areaH / P.H)));
     var ox = Math.round((Wc - P.W * T) / 2), oy = Math.round(TOP + 6 + (areaH - P.H * T) / 2);
-    lay = { T: T, ox: ox, oy: oy };
 
     var alpha = Math.min(1, (play.stepN + play.acc / C.FIXED_DT) / C.TICKS_PER_STEP);
     function lerp(a, b) { return a + (b - a) * alpha; }
     var sx = 0, sy = 0;
-    if (shake > 0 && !save.settings.reduce) {
+    if (shake > 0 && !motionOff()) {
       sx = (Math.random() - 0.5) * shake * 8;
       sy = (Math.random() - 0.5) * shake * 8;
     }
@@ -518,34 +700,39 @@
       for (var k = 0; k < trail.length; k++) {
         var te = trail[k].s.echo;
         if (te) {
-          ctx.globalAlpha = 0.12 + 0.1 * k;
+          ctx.globalAlpha = 0.14 + 0.1 * k;
           rrect(ox + te.x * T + T * 0.2, oy + te.y * T + T * 0.2, T * 0.6, T * 0.6, 4);
-          ctx.fillStyle = p.accent; ctx.fill();
+          ctx.fillStyle = p.echo; ctx.fill();
         }
       }
       ctx.globalAlpha = 1;
       if (s.echo) {
-        var ex = pr.echo && Math.abs(pr.echo.x - s.echo.x) <= 1 && Math.abs(pr.echo.y - s.echo.y) <= 1
-          ? lerp(pr.echo.x, s.echo.x) : s.echo.x;
-        var ey = pr.echo && Math.abs(pr.echo.x - s.echo.x) <= 1 && Math.abs(pr.echo.y - s.echo.y) <= 1
-          ? lerp(pr.echo.y, s.echo.y) : s.echo.y;
+        var near = pr.echo && Math.abs(pr.echo.x - s.echo.x) <= 1 && Math.abs(pr.echo.y - s.echo.y) <= 1;
+        var ex = near ? lerp(pr.echo.x, s.echo.x) : s.echo.x;
+        var ey = near ? lerp(pr.echo.y, s.echo.y) : s.echo.y;
         rrect(ox + ex * T + T * 0.14, oy + ey * T + T * 0.14, T * 0.72, T * 0.72, 6);
-        ctx.fillStyle = 'rgba(79,216,255,0.18)'; ctx.fill();
-        ctx.lineWidth = 3; ctx.strokeStyle = p.accent; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = p.echoFill; ctx.fill();
+        ctx.lineWidth = p.contrast ? 4 : 3; ctx.strokeStyle = p.echo;
+        ctx.setLineDash(p.contrast ? [] : [5, 4]); ctx.stroke(); ctx.setLineDash([]);
       }
     }
 
-    // player (interpolated unless it teleported)
-    var near = Math.abs(pr.px - s.px) <= 1 && Math.abs(pr.py - s.py) <= 1;
-    var qx = near ? lerp(pr.px, s.px) : s.px, qy = near ? lerp(pr.py, s.py) : s.py;
+    // player (interpolated unless it teleported), with stretch on fast moves and squash on landing
+    var near2 = Math.abs(pr.px - s.px) <= 1 && Math.abs(pr.py - s.py) <= 1;
+    var qx = near2 ? lerp(pr.px, s.px) : s.px, qy = near2 ? lerp(pr.py, s.py) : s.py;
     var faceDir = s.px > pr.px ? 1 : s.px < pr.px ? -1 : (play.faceDir || 1);
     play.faceDir = faceDir;
     var flipG = E.gravityAt(P, s.px, s.py) < 0;
-    rrect(ox + qx * T + T * 0.14, oy + qy * T + T * 0.12, T * 0.72, T * 0.76, 7);
-    ctx.fillStyle = p.text; ctx.fill();
-    var ey2 = flipG ? oy + qy * T + T * 0.3 : oy + qy * T + T * 0.45;
+    var stretch = motionOff() ? 0 : Math.min(1, Math.abs(s.vy) / 3) * 0.14;
+    var squash = motionOff() ? 0 : (play.sq || 0) * 0.22;
+    var kY = 1 + stretch - squash, kX = 2 - kY;
+    var pcx = ox + qx * T + T * 0.5, pcy = oy + qy * T + T * 0.5;
+    var pw = T * 0.72 * kX, ph = T * 0.76 * kY;
+    rrect(pcx - pw / 2, pcy - ph / 2, pw, ph, 7);
+    ctx.fillStyle = p.contrast ? '#ffffff' : '#f4f6ff'; ctx.fill();
+    var eyeY = pcy + (flipG ? -0.2 : -0.05) * T * kY;
     ctx.fillStyle = '#0b0f1e';
-    ctx.beginPath(); ctx.arc(ox + qx * T + T * 0.5 + faceDir * T * 0.12, ey2, T * 0.07, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(pcx + faceDir * T * 0.12 * kX, eyeY, T * 0.07, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
     // particles
@@ -557,12 +744,29 @@
     }
     ctx.globalAlpha = 1;
 
+    // death flash over the room
+    if (flashT > 0) {
+      ctx.fillStyle = 'rgba(255,85,102,' + (0.35 * flashT).toFixed(3) + ')';
+      ctx.fillRect(ox, oy, P.W * T, P.H * T);
+    }
+
+    // room title card for the first moments of a room
+    if (play.intro > 0) {
+      ctx.globalAlpha = Math.min(1, play.intro * 2);
+      var iw = Math.min(Wc - 24, 520);
+      rrect(cx - iw / 2, TOP + 8, iw, 36, 10);
+      ctx.fillStyle = 'rgba(8,10,20,0.85)'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = p.accent; ctx.stroke();
+      text(fitText(play.L.id + '  ' + play.L.n, iw - 24, 17), cx, TOP + 26, 17, p.text);
+      ctx.globalAlpha = 1;
+    }
+
     // one-line hint for rooms that teach the echo; shown for the first few seconds of a run
     if (play.L.h && s.t < 80 && !play.paused) {
-      var hw = Math.min(Wc - 24, 600);
-      ctx.fillStyle = 'rgba(8,10,20,0.78)';
-      rrect(cx - hw / 2, TOP + 8, hw, 30, 8); ctx.fill();
-      text(play.L.h, cx, TOP + 23, 14, p.text);
+      var hw = Math.min(Wc - 24, 600), hy = play.intro > 0 ? TOP + 52 : TOP + 8;
+      ctx.fillStyle = 'rgba(8,10,20,0.85)';
+      rrect(cx - hw / 2, hy, hw, 30, 8); ctx.fill();
+      text(play.L.h, cx, hy + 15, 14, p.text);
     }
 
     // top bar
@@ -575,7 +779,7 @@
       var undoX = Wc - 104, restX = Wc - 52;
       button('', undoX, 4, 44, 44, function () { undo(); });
       drawArrowIcon(undoX + 22, 26, -1, p.text);
-      button('', restX, 4, 44, 44, function () { restartRoom(); });
+      button('', restX, 4, 44, 44, function () { restartRoom('manual'); });
       drawArrowIcon(restX + 22, 26, 1, p.text);
       // shard counter
       var have = 0, all = P.shards.length;
@@ -590,7 +794,7 @@
     // touch strip
     touchBtns = [];
     if (showTouch && !play.paused) {
-      var y0 = Hc - BOTTOM + 14, bh2 = 92;
+      var y0 = Hc - bot + 12, bh2 = bot - 22;
       var dpadX = save.settings.flipTouch ? Wc - 12 - 220 : 12;
       var jumpX = save.settings.flipTouch ? 12 : Wc - 12 - 128;
       touchBtn('l', dpadX, y0, 104, bh2, p, '<');
@@ -688,11 +892,16 @@
     var p = pal(), cx = Wc / 2;
     ctx.fillStyle = 'rgba(5,7,15,0.72)';
     ctx.fillRect(0, 0, Wc, Hc);
-    text('Paused', cx, Hc * 0.3, 30, p.text);
-    var bw = Math.min(260, Wc * 0.7), bh = 50, bx = cx - bw / 2, by = Hc * 0.42;
-    button('Resume', bx, by, bw, bh, function () { resume(); });
-    button('Restart room', bx, by + bh + 12, bw, bh, function () { resume(); restartRoom(); });
-    button('Levels', bx, by + 2 * (bh + 12), bw, bh, function () { go('select'); });
+    text('Paused', cx, Hc * 0.2, 30, p.text);
+    var bw = Math.min(260, Wc * 0.7), gap = 10, by = Hc * 0.3 + 10;
+    var bh = Math.max(MIN_TARGET, Math.min(50, Math.floor((Hc - by - 16 - 3 * gap) / 4)));
+    var items = [
+      ['Resume', function () { resume(); }],
+      ['Restart room', function () { resume(); restartRoom('manual'); }],
+      ['Settings', function () { settingsFrom = 'play'; go('settings'); }],
+      ['Levels', function () { go('select'); }]
+    ];
+    items.forEach(function (it, k) { button(it[0], cx - bw / 2, by + k * (bh + gap), bw, bh, it[1]); });
   }
 
   function render() {
@@ -707,11 +916,18 @@
       else if (screen === 'select') drawSelect();
       else if (screen === 'settings') drawSettings();
       else if (screen === 'about') drawAbout();
+      else if (screen === 'end') drawEnd();
       else if (screen === 'play' && play) {
         drawPlay();
         if (play.paused) drawPauseOverlay();
       } else if (screen === 'done' && play) drawDone();
       else if (screen === 'error') drawError();
+      if (fadeT > 0) {
+        ctx.globalAlpha = Math.min(1, fadeT);
+        ctx.fillStyle = p.bg;
+        ctx.fillRect(0, 0, Wc, Hc);
+        ctx.globalAlpha = 1;
+      }
     } catch (e) {
       errorMsg = 'Something went wrong while drawing.';
       screen = 'error';
@@ -742,7 +958,7 @@
   }
 
   function touchRole(x, y) {
-    for (var i = 0; i < touchBtns.length; i++) if (inside(touchBtns[i], x, y)) return touchBtns[i].role;
+    for (var i = 0; i < touchBtns.length; i++) if (inRect(touchBtns[i].x, touchBtns[i].y, touchBtns[i].w, touchBtns[i].h, x, y)) return touchBtns[i].role;
     return null;
   }
 
@@ -757,8 +973,10 @@
 
   canvas.addEventListener('pointerdown', function (e) {
     unlockAudio();
+    kbMode = false;
     if (e.pointerType === 'touch') touchSeen = true;
     var q = pos(e);
+    hover = null;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* optional */ }
     if (screen === 'play' && play && !play.paused) {
       var role = touchRole(q.x, q.y);
@@ -774,14 +992,23 @@
   });
 
   canvas.addEventListener('pointermove', function (e) {
+    if (e.pointerType !== 'touch' && !drag) hover = pos(e);
     if (!drag || drag.id !== e.pointerId) return;
     var q = pos(e), dy = q.y - drag.y;
     if (Math.abs(q.x - drag.x) > 8 || Math.abs(dy) > 8) drag.moved = true;
-    if (drag.moved && (screen === 'select' || screen === 'settings')) {
+    if (drag.moved && scrolls()) {
       scrollY = Math.max(0, Math.min(maxScroll, scrollY - dy));
       drag.y = q.y;
     }
   });
+
+  canvas.addEventListener('pointerleave', function () { hover = null; });
+
+  canvas.addEventListener('wheel', function (e) {
+    if (!scrolls()) return;
+    if (e.cancelable) e.preventDefault();
+    scrollY = Math.max(0, Math.min(maxScroll, scrollY + e.deltaY));
+  }, { passive: false });
 
   function endPointer(e, tap) {
     if (pointers[e.pointerId]) {
@@ -794,7 +1021,9 @@
       var q = pos(e);
       if (tap && !drag.moved) {
         for (var i = 0; i < hits.length; i++) {
-          if (inside(hits[i], q.x, q.y)) {
+          // On scrolling screens only the Back button (first hit) can work under the top bar.
+          if (scrolls() && q.y < TOP && i !== 0) continue;
+          if (inRect(hits[i].x, hits[i].y, hits[i].w, hits[i].h, q.x, q.y)) {
             var fn = hits[i].fn;
             drag = null;
             fn();
@@ -824,7 +1053,8 @@
       if (screen === 'play' && play && play.paused) resume();
       else if (screen === 'play') pause();
       else if (screen === 'done') go('select');
-      else if (screen === 'select' || screen === 'settings') go('title');
+      else if (screen === 'settings') backFromSettings();
+      else if (screen === 'select' || screen === 'about' || screen === 'end') go('title');
     }
   }
 
@@ -833,6 +1063,7 @@
     var k = e.code;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].indexOf(k) >= 0) e.preventDefault();
     if (screen !== 'play' || !play || play.paused) {
+      kbMode = true;
       if (!e.repeat) {
         if (screen === 'play' && play && play.paused && (k === 'Escape' || k === 'KeyP')) resume();
         else menuKey(k);
@@ -842,7 +1073,7 @@
     if (isLeft(k)) keyL = true;
     else if (isRight(k)) keyR = true;
     else if (isJump(k)) { if (!e.repeat) requestJump(); }
-    else if (k === 'KeyR' && !e.repeat) restartRoom();
+    else if (k === 'KeyR' && !e.repeat) restartRoom('manual');
     else if (k === 'KeyZ' && !e.repeat) undo();
     else if ((k === 'Escape' || k === 'KeyP') && !e.repeat) pause();
   });
@@ -855,18 +1086,29 @@
   window.addEventListener('blur', function () {
     keyL = false; keyR = false;
     pointers = {}; touchHeldNow();
+    drag = null;
     pause();
     if (window.MRAudio) MRAudio.hide();
   });
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') {
+      keyL = false; keyR = false;
+      pointers = {}; touchHeldNow();
       pause();
       if (window.MRAudio) MRAudio.hide();
     }
   });
 
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', resize);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+
+  // Read-only view of the clickable areas from the last frame. The smoke and screen tests use it.
+  window.MRDebug = {
+    targets: function () { return hits.map(function (h) { return { x: h.x, y: h.y, w: h.w, h: h.h }; }); },
+    screen: function () { return screen; }
+  };
 
   // ---------- boot ----------
   resize();

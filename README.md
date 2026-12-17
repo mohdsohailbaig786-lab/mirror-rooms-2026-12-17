@@ -6,11 +6,12 @@ Ek chota puzzle-platformer, browser mein chalta hai. Aap rooms mein chalte, kood
 
 - Levels: 22 shipped, 4 worlds mein: Teach 6, Apply 6, Twist 6, Combine 4 (finale room bhi isi mein hai).
 - Target tha 24 levels, 4 worlds mein 6-6-6-6. Ye poora nahi hua. Combine world mein abhi 4 levels hain. Ek level solver ko solvable nahi mila, is liye hata diya gaya. Jo level verify nahi hua, woh ship nahi hua.
-- Is round mein add hua: sound (code se bana, WebAudio), ambient music loop, volume, room ka best time aur deaths ka count, echo wale pehle 3 rooms mein ek line ka hint, Controls and credits screen, finale room, aur terms aur privacy mein owner ke liye contact field.
-- Real browser aur real phone par test NAHI hua. Headless Chromium is sandbox mein start nahi hota. Sirf fake page par smoke test, logic tests aur solver hue hain.
-- Abhi nahi bana: world select par level thumbnails, screen transitions ke fade, pause menu se settings, aur reduced-motion ke liye alag transitions.
+- Pehle add hua: sound (code se bana, WebAudio), ambient music loop, volume, room ka best time aur deaths ka count, echo wale pehle 3 rooms mein ek line ka hint, Controls and credits screen, finale room, aur terms aur privacy mein owner ke liye contact field.
+- Is round mein screens aur feel badle: pause menu mein Settings aur Levels, level cards par number, stars, best time ya "Not done", aur "Locked" label, world ke header, room khatam hone par stats (time, best, deaths, shards), "Game complete" screen, aur About screen jo chhote screen par wrap aur scroll hota hai. Feel mein death par shake aur flash, landing par squash aur dust, shard par burst, echo ka trail, pehle 2.2 s ka title card, aur hint ka banner hai. Reduced motion on ho to shake, flash aur fade band ho jaate hain.
+- Real browser aur real phone par test NAHI hua. Headless Chromium is sandbox mein start nahi hota. Sirf fake page par smoke, screen aur logic tests, aur solver hue hain.
+- Abhi nahi bana: level thumbnails (cards par sirf number aur stars hain, picture nahi), aur world select ka alag screen.
 - Echo world 2 se shuru hota hai.
-- Side remap (touch buttons ko left se right karna) settings mein ek simple toggle hai, poori remap feature nahi.
+- Touch buttons ki side ka toggle settings mein hai, poori remap feature nahi.
 
 ## Kaise khelein
 
@@ -26,15 +27,16 @@ Ek chota puzzle-platformer, browser mein chalta hai. Aap rooms mein chalte, kood
 ## Controls
 
 - Keyboard: left aur right arrow ya A aur D. Jump ke liye up arrow ya Space (settings mein W bhi chun sakte hain). R se room restart. Z se ek qadam wapas (undo). Esc ya P se pause.
+- Pause menu mein Resume, Restart room, Settings aur Levels hain. Settings se wapas aane par wahi room khula milta hai.
 - Phone ya touch: left, right aur jump ke bade buttons (104 x 92 px) screen ke neeche ki strip mein.
-- Settings mein sound on/off, volume (1 se 5), reduced motion, high contrast, jump key (Space, W ya Up arrow), touch buttons ki side, aur progress erase karne ka option hai.
+- Settings mein sound on/off, volume (1 se 5), reduced motion, high contrast, jump key (Space, W ya Up arrow), touch buttons ki side, aur progress erase karne ka option hai (do baar tap karna padta hai). Browser storage band ho to settings mein ek note aata hai ki progress sirf is session tak rahega.
 - Title screen par "Controls and credits" mein controls aur credits likhe hain.
 - Tab chhupne ya window se bahar jaane par game pause hoti hai aur sound band hota hai. Wapas aane par pehle tap ya key se sound chalta hai.
 - Portrait aur landscape dono mein room screen ke hisab se chhota bada hota hai.
 
 ## Sizes
 
-- First load: 57.3 KB (index.html 1.9 KB + scripts 55.4 KB). Target 100 KB, hard limit 250 KB. `tests/check.js` se measure kiya gaya.
+- First load: 69.1 KB (index.html 1.9 KB + scripts 67.2 KB). Target 100 KB, hard limit 250 KB. `tests/check.js` se measure kiya gaya.
 - Koi font, image ya audio file nahi. Sound aur music browser mein code se bante hain (`js/audio.js`).
 - Koi external request nahi, koi tracking nahi.
 
@@ -78,8 +80,8 @@ Teach (duniya 1), 6 levels. Apply (duniya 2), 6 levels. Twist (duniya 3), 6 leve
 
 ## Tests: kya hua, kya nahi
 
-- Test hua: physics ke tick, echo ka record aur replay, plate aur darwaza, portal latch, shards, save aur load (storage fail hone par bhi, time aur volume ke saath), sound module (WebAudio ke bina bhi aur fake context ke saath), hint wale rooms, har shipped level ka stored route replay (jeet, koi death nahi, sab shards), aur fake page par poora game chalna (settings, volume row, controls screen).
-- Test NAHI hua: real browser mein, real phone par, touch buttons par, asli sound (kaan se), aur bahar ke players ke saath.
+- Test hua: physics ke tick, echo ka record aur replay, plate aur darwaza, portal latch, shards, save aur load (storage fail hone par bhi, time aur volume ke saath), sound module (WebAudio ke bina bhi aur fake context ke saath), hint wale rooms, har shipped level ka stored route replay (jeet, koi death nahi, sab shards), aur fake page par poora game chalna. Screen tests (`tests/screens.test.js`) mein ye sab hai: level cards par "Locked", "Not done" aur world ka header; pause se Settings aur wapas; blocked storage ka note; finale room ka route aur "Game complete" screen; mouse click; title aur level buttons ki height 44 px se upar; aur sab 22 rooms par random input (moves, jump, undo, restart, pause) ka soak, jisme koi error screen nahi aana chahiye.
+- Test NAHI hua: real browser mein, real phone par, touch buttons par, asli screen layout par, shake aur fade ka asli feel, asli sound (kaan se), aur bahar ke players ke saath. Soak test random input se hai, insaani khel nahi.
 
 ## Chalane ke commands
 
@@ -90,6 +92,7 @@ Teach (duniya 1), 6 levels. Apply (duniya 2), 6 levels. Twist (duniya 3), 6 leve
    - `node tests/levels.test.js` (har level ka stored route replay hota hai)
    - `node tests/smoke.js` (fake page par game ka chalna)
    - `node tests/features.test.js` (time, volume, sound module, hints, owner fields)
+   - `node tests/screens.test.js` (level cards, pause, blocked storage, finale, click, button size, soak)
    - `node tools/solve-levels.js` (har level ka route dobara dhoondhta hai)
 
 ## Files
@@ -97,20 +100,21 @@ Teach (duniya 1), 6 levels. Apply (duniya 2), 6 levels. Twist (duniya 3), 6 leve
 - `index.html` game ka entry page
 - `js/engine.js` physics, tick function, solver
 - `js/levels.js` sab levels ka data
-- `js/main.js` screens, input, drawing, stats, hints
+- `js/main.js` screens, input, drawing, feel, stats, hints
 - `js/audio.js` sound effects aur ambient music, WebAudio se code mein bane hue
 - `js/save.js` localStorage (try/catch ke saath)
 - `js/platform.js` SDK aur ad calls, abhi sirf no-op stubs
 - `terms.html` aur `privacy.html` starting template hain, legal advice nahi. Contact line par ek OWNER FIELD hai jo owner ko bharna hai (`[OWNER TO FILL: ...]`).
 - `docs/DESIGN.md` design doc
 - `CHECKLIST.md` pre-submission checklist, sach status ke saath
+- `tests/fakepage.js` fake DOM, canvas aur storage helper jo smoke aur screen tests use karte hain
 - `tests/` aur `tools/` upar diye gaye commands
 
 ## Agla kaam
 
-- 24 levels tak pahunchna (6-6-6-6). Abhi 21 hain.
+- 24 levels tak pahunchna (6-6-6-6). Abhi 22 hain, Combine world mein do aur chahiye.
 - Real browser aur real phone par test, khaas kar touch buttons aur chhoti screen par level select.
-- World select par level thumbnails, aur screen transitions.
+- Level thumbnails, aur touch buttons ki poori side remap.
 - Asli play time measure karna.
 - Terms aur privacy mein owner ka contact bharna (OWNER FIELD).
 - Outside players ka playtest.

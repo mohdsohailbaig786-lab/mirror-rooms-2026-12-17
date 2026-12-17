@@ -46,6 +46,20 @@ Stepping on a portal end sends you to the other end. You arrive with the latch o
 - Named constants: `COYOTE_TICKS = 1` (you may still jump one tick after leaving a ledge), `JUMP_BUFFER_TICKS = 1` (a jump pressed one tick early is kept for the next tick).
 - Restart room: under 1 second (it is instant). Undo: one tick back, kept as a stack of earlier states.
 
+## Feel and feedback
+
+Drawing runs at 60 Hz, so the room can show more than the logic tick does. These effects are in `js/main.js`:
+
+- Player drawn between the last two tick positions, with a small stretch on jumps and squash on landing. A dust puff marks each landing.
+- Death: a short screen shake and a red flash, then the room restarts at once.
+- Shard pick-up: a short burst of diamonds at the tile.
+- Echo: the copy leaves a fading afterimage trail, so you can read where it was.
+- Title card: the room name shows for the first 2.2 s, then goes away. A hint banner shows while the room has a hint and the time is early.
+- Jump sound plays only on a real upward jump (checked against gravity, so it works in gravity zones too).
+- Reduced motion (setting, or the system preference) turns off the shake, the flash and the screen fade.
+
+None of this changes the physics. The logic tick and the stored routes do not depend on it.
+
 ## Worlds (four chapters)
 
 Chapter names follow the intro curve: teach, apply, twist and combine. Each world has an intro room, development rooms, a twist and a finale. There are 22 rooms: 6 in Teach, 6 in Apply, 6 in Twist and 4 in Combine. The target of 6 in every world (24) is not met. Each room is one idea or one clear combination. Rooms have a short title. Hard-to-read rooms have a one-line hint.
@@ -113,17 +127,17 @@ A level with no verified route must not ship.
 
 ## Screens
 
-Loader, title (with terms and privacy footer links), level select (unlock flow: a level opens when the one before it is done), gameplay HUD (stars, restart, undo, pause), pause overlay, level complete, world complete (interstitial stub), settings (sound, reduced motion, high contrast, jump key choice), error screen with a reload button.
+Loader, title (with terms and privacy footer links), Levels (unlock flow: a level opens when the one before it is done; cards show number, title, stars and best time, or "Not done" or "Locked"; world headers with stars per world and a total on top), gameplay HUD (top bar with pause, undo, restart and shard count), pause overlay (Resume, Restart room, Settings, Levels; Back from Settings returns to the paused room), room end (Level done, World complete or Game complete; time, best, deaths and shards; Next room, Game summary, Play again, Levels), Game complete summary (rooms done, stars, summed best time, Levels and Title), settings (sound, volume, reduced motion, high contrast, jump key, touch buttons side, erase progress with a second tap; a note when storage is blocked), Controls and credits (wraps and scrolls on narrow screens), error screen with a reload button. The room-end step calls the interstitial stub; nothing is shown in this build.
 
 ## Controls
 
 - Keyboard: left and right arrows or A and D; up, space or W to jump; R to restart; Z to undo; Esc or P to pause.
-- Touch: three buttons, left, right and jump, each at least 48 px. Settings hold the jump key choice (Space, W or Up arrow). Button side remap is not built yet.
+- Touch: three buttons, left, right and jump, each 104 by 92 css px, in a bottom strip. Top bar buttons and title and level buttons are at least 44 px tall. Settings hold the jump key choice (Space, W or Up arrow) and a touch-side toggle that flips the left and right buttons. It is a toggle, not a full remap.
 - Portrait and landscape: the room scales to fit. Touch buttons sit in a bottom strip.
 
 ## Storage
 
-One key, `mirror-rooms-v1`, in localStorage. Every read and write is wrapped in try/catch. Bad data falls back to a clean start. If storage throws, the game still plays and progress lasts for the session only.
+One key, `mirror-rooms-v1`, in localStorage. Every read and write is wrapped in try/catch. Bad data falls back to a clean start. If storage throws, the game still plays and progress lasts for the session only. The settings screen shows a note in that case.
 
 ## Sounds
 
@@ -131,13 +145,14 @@ WebAudio tones, generated in code. The audio context is created or resumed on th
 
 ## Size budget
 
-- First load target: under 150 KB. Hard limit: 250 KB. `tests/check.js` measures the real files.
+- First load target: under 100 KB. Hard limit: 250 KB. `tests/check.js` measures the real files. Measured now: 69.1 KB (index.html 1.9 KB, scripts 67.2 KB).
 - No frameworks, no fonts from outside, no images, no external request.
 
 ## Test plan (honest scope)
 
 - Logic tests: physics step, echo recording and replay, plates and doors, portal latch, shard collection, save and load with failing storage.
 - Level replay and solver for all levels.
-- Smoke test with a fake DOM (no real browser).
+- Smoke test with a fake DOM (no real browser). Shared fake DOM, canvas and storage helper in `tests/fakepage.js`.
+- Screen tests with the fake DOM (`tests/screens.test.js`): level cards and locked labels, pause to Settings and back, blocked-storage note, finale route to "Game complete", a mouse click on the title, button heights of at least 44 px on title and level screens, and a soak of all 22 rooms with random input (moves, jumps, undo, restart, pause) that fails on any error screen.
 - Size and syntax check.
-- Not done: real browser test (headless Chromium does not start in this sandbox), real phone test, ten outside players.
+- Not done: real browser test (headless Chromium does not start in this sandbox), real phone test, the look and feel of the screens and effects by eye, ten outside players. The soak uses random input, not human play.
