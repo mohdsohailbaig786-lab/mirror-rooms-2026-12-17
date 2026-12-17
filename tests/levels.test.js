@@ -9,7 +9,7 @@ var E = require(path.join(root, 'js', 'engine.js'));
 var LV = require(path.join(root, 'js', 'levels.js'));
 
 // Raised to 24 once all four worlds are in. The count is printed so it cannot be missed.
-var MIN_LEVELS = 20;
+var MIN_LEVELS = 21;
 var failures = 0, passed = 0;
 
 function ok(name, fn) {

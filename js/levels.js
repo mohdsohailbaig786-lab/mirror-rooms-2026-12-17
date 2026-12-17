@@ -223,6 +223,17 @@ var MRLEVELS = [
       "################",
     ]
   },
+  {
+    id: "w4-3", w: 4, n: "Finale: sab ek saath", d: 6, m: null,
+    mp: null, s: "2522000000022000000225222232222",
+    rows: [
+      ".....#.#..........",
+      ".....#.#..........",
+      "...#.#.#....#.....",
+      "S..#.AoB...b#a.X.E",
+      "##################",
+    ]
+  },
 ];
 if (typeof module !== 'undefined' && module.exports) module.exports = MRLEVELS;
 if (typeof window !== 'undefined') window.MRLEVELS = MRLEVELS;
